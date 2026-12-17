@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "EVALUATOR.AI - Sistem Koreksi & Analisis Ujian Kurikulum Merdeka",
+  "description": "Aplikasi koreksi dan analisis soal pilihan ganda & uraian berbasis AI dengan laporan hasil ujian siswa, grafik kemampuan, serta ekspor Excel dan PDF.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
