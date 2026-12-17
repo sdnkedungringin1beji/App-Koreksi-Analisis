@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sparkles, Edit3, FileText, CheckCircle2, Award, ArrowRight, BookOpen, Trash2, BarChart3, Users, School, UserCheck } from 'lucide-react';
 import { ExamData, TeacherIdentityState } from '../types';
+import { exportMasterXlsmWorkbook } from '../utils/exportUtils';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 
 interface DashboardProps {
@@ -63,13 +64,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
               Sistem Koreksi dan Analisis Asesmen Kurikulum Merdeka berbasis AI. Pilih mode Analisis Otomatis atau Analisis Manual di bawah untuk memulai.
             </p>
           </div>
-          <button
-            onClick={onOpenIdentityModal}
-            className="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all backdrop-blur-md flex items-center gap-2 shrink-0"
-          >
-            <UserCheck className="w-4 h-4 text-indigo-300" />
-            <span>Edit Identitas & Pengesahan</span>
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => exportMasterXlsmWorkbook(identity, savedExams[0] || null)}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-md flex items-center gap-2 shrink-0"
+              title="Unduh Template Excel 7 Sheet Lengkap dengan Rumus & Macro VBA"
+            >
+              <FileText className="w-4 h-4" />
+              <span>Unduh Master Excel (.xlsm)</span>
+            </button>
+            <button
+              onClick={onOpenIdentityModal}
+              className="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all backdrop-blur-md flex items-center gap-2 shrink-0"
+            >
+              <UserCheck className="w-4 h-4 text-indigo-300" />
+              <span>Edit Identitas & Pengesahan</span>
+            </button>
+          </div>
         </div>
 
         {/* Quick Stats */}

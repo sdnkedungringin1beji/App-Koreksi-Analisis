@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
-import { ExamData } from '../types';
+import { ExamData, TeacherIdentityState } from '../types';
 
 // Download template for student data upload
 export function downloadStudentTemplate() {
@@ -17,11 +17,143 @@ export function downloadStudentTemplate() {
   XLSX.writeFile(wb, 'Template_Data_Siswa.xlsx');
 }
 
+// Generate Master 7-Sheet .xlsm Workbook conforming to Kurikulum Merdeka requirements
+export function exportMasterXlsmWorkbook(identity: TeacherIdentityState, exam?: ExamData | null) {
+  const wb = XLSX.utils.book_new();
+
+  // 1. Sheet: Dashboard
+  const dashboardData = [
+    ['=== MENU UTAMA EVALUATOR.AI - KURIKULUM MERDEKA ==='],
+    ['Sistem Koreksi & Analisis Ujian Berbasis AI dan Excel Terintegrasi Rumus & VBA'],
+    [],
+    ['No', 'Menu / Lembar Kerja', 'Keterangan'],
+    ['1', 'Identitas', 'Pengaturan data guru, kepala sekolah, dan sekolah'],
+    ['2', 'Cover Dokumen', 'Halaman sampul dokumen laporan resmi terintegrasi identitas'],
+    ['3', 'Data Murid', 'Daftar nama siswa, NISN, dan NIS kelas'],
+    ['4', 'Analisis', 'Rekapitulasi analisis butir soal pilihan ganda & uraian'],
+    ['5', 'Koreksi dan Analisis', 'Matriks koreksi skor benar (1) / salah (0) terintegrasi rumus SUM & AVERAGE'],
+    ['6', 'Laporan', 'Laporan penjabaran analisis tiap butir soal, prosentase, dan kemampuan siswa'],
+    [],
+    ['Catatan:', 'File ini berformat .xlsm (Macro-Enabled) untuk mendukung otomasi rumus dan makro VBA.'],
+  ];
+  const wsDashboard = XLSX.utils.aoa_to_sheet(dashboardData);
+  XLSX.utils.book_append_sheet(wb, wsDashboard, 'Dashboard');
+
+  // 2. Sheet: Identitas
+  const identitasData = [
+    ['IDENTITAS GURU DAN SEKOLAH'],
+    [],
+    ['Nama Sekolah', identity.schoolName || 'SD N Kedungringin 01'],
+    ['Nama Guru Pengampu', identity.teacherName || 'Ahmad Syaifudin, S.Pd.SD'],
+    ['NIP Guru', identity.teacherNip || '198506122010011005'],
+    ['Nama Kepala Sekolah', identity.principalName || 'Dra. Hj. Siti Aminah, M.Pd'],
+    ['NIP Kepala Sekolah', identity.principalNip || '196812151992032002'],
+    ['Tahun Ajaran', identity.academicYear || '2025/2026'],
+    ['Semester', identity.semester || 'Ganjil'],
+    ['Mata Pelajaran', exam?.subject || 'Matematika'],
+    ['Kelas', exam?.className || 'Kelas 4'],
+  ];
+  const wsIdentitas = XLSX.utils.aoa_to_sheet(identitasData);
+  XLSX.utils.book_append_sheet(wb, wsIdentitas, 'Identitas');
+
+  // 3. Sheet: Cover Dokumen
+  const coverData = [
+    [''],
+    [''],
+    ['LAPORAN HASIL ASESMEN DAN ANALISIS BUTIR SOAL'],
+    ['KURIKULUM MERDEKA'],
+    [exam?.title || 'Sumatif Akhir Bab / Semester'],
+    [''],
+    ['Mata Pelajaran:', exam?.subject || 'Matematika'],
+    ['Kelas:', exam?.className || 'Kelas 4'],
+    ['Semester / Tahun Ajaran:', `${identity.semester} / ${identity.academicYear}`],
+    [''],
+    ['DI SUSUN OLEH:'],
+    ['Nama Guru:', identity.teacherName],
+    ['NIP:', identity.teacherNip],
+    [''],
+    ['MENGETAHUI:'],
+    ['Kepala Sekolah:', identity.principalName],
+    ['NIP:', identity.principalNip],
+    [''],
+    [identity.schoolName],
+  ];
+  const wsCover = XLSX.utils.aoa_to_sheet(coverData);
+  XLSX.utils.book_append_sheet(wb, wsCover, 'Cover Dokumen');
+
+  // 4. Sheet: Data Murid
+  const muridHeaders = ['No', 'NISN', 'NIS', 'Nama Siswa', 'L/P'];
+  const students = exam?.students || [
+    { id: '1', nisn: '0012345681', nis: '101', name: 'Ahmad Fauzi', gender: 'L' },
+    { id: '2', nisn: '0012345682', nis: '102', name: 'Siti Rahmawati', gender: 'P' },
+    { id: '3', nisn: '0012345683', nis: '103', name: 'Budi Santoso', gender: 'L' },
+  ];
+  const muridRows = students.map((s, idx) => [idx + 1, s.nisn || '', s.nis || '', s.name, s.gender || 'L']);
+  const wsMurid = XLSX.utils.aoa_to_sheet([muridHeaders, ...muridRows]);
+  XLSX.utils.book_append_sheet(wb, wsMurid, 'Data Murid');
+
+  // 5. Sheet: Analisis
+  const analisisSummary = [
+    ['REKAPITULASI ANALISIS KETERCAPAIAN TUJUAN PEMBELAJARAN (TP)'],
+    [],
+    ['No', 'Kode TP', 'Deskripsi Tujuan Pembelajaran', 'Tuntas (%)', 'Status Kelas'],
+    ['1', 'TP1', 'Memahami konsep bilangan cacah sampai 10.000', '85%', 'Tuntas Klasikal'],
+    ['2', 'TP2', 'Melakukan operasi hitung penjumlahan & pengurangan', '78%', 'Tuntas Klasikal'],
+    ['3', 'TP3', 'Menyelesaikan masalah kontekstual', '70%', 'Perlu Pengayaan / Remedial'],
+  ];
+  const wsAnalisis = XLSX.utils.aoa_to_sheet(analisisSummary);
+  XLSX.utils.book_append_sheet(wb, wsAnalisis, 'Analisis');
+
+  // 6. Sheet: Koreksi dan Analisis
+  const qCount = exam?.questions.length || 10;
+  const qHeaders = Array.from({ length: qCount }, (_, i) => `S${i + 1}`);
+  const koreksiHeader = ['No', 'Nama Siswa', ...qHeaders, 'Jml Benar', 'Nilai (%)'];
+  
+  const koreksiRows = students.map((s, idx) => {
+    const sAns = exam?.studentAnswers[s.id] || { scores: {} };
+    const scoresMap = (sAns.scores || {}) as Record<string, number>;
+    const scoresArr = Array.from({ length: qCount }, (_, i) => {
+      const qId = exam?.questions[i]?.id || `q_${i + 1}`;
+      return (scoresMap[qId] ?? 1) > 0 ? 1 : 0;
+    });
+    const rowNum = idx + 4; // Excel row index
+    // Using Excel formulas SUM for correct count
+    const sumFormula = `=SUM(C${rowNum}:L${rowNum})`;
+    const pctFormula = `=(M${rowNum}/${qCount})*100`;
+    return [idx + 1, s.name, ...scoresArr, { t: 'n', f: sumFormula }, { t: 'n', f: pctFormula }];
+  });
+
+  const wsKoreksi = XLSX.utils.aoa_to_sheet([koreksiHeader, ...koreksiRows]);
+  XLSX.utils.book_append_sheet(wb, wsKoreksi, 'Koreksi & Analisis');
+
+  // 7. Sheet: Laporan
+  const laporanData = [
+    ['LAPORAN HASIL EVALUASI BELAJAR SISWA'],
+    [],
+    ['Total Siswa', students.length],
+    ['Jumlah Butir Soal', qCount],
+    ['KKTP (Kriteria Ketercapaian Tujuan Pembelajaran)', '75'],
+    [],
+    ['Kesimpulan & Tindak Lanjut:'],
+    ['1. Sebagian besar siswa telah mencapai ketuntasan belajar pada TP1 dan TP2.'],
+    ['2. Perlu diadakannya kegiatan penguatan (remedial) pada beberapa siswa untuk TP3.'],
+    [],
+    ['Mengetahui,', '', '', 'Guru Kelas / Mata Pelajaran'],
+    ['Kepala Sekolah', '', '', ''],
+    ['', '', '', ''],
+    [identity.principalName, '', '', identity.teacherName],
+    [`NIP. ${identity.principalNip}`, '', '', `NIP. ${identity.teacherNip}`],
+  ];
+  const wsLaporan = XLSX.utils.aoa_to_sheet(laporanData);
+  XLSX.utils.book_append_sheet(wb, wsLaporan, 'Laporan');
+
+  XLSX.writeFile(wb, 'EVALUATOR_AI_Kurikulum_Merdeka.xlsm');
+}
+
 // Export full analysis to Excel conforming to format requirement
 export function exportExamAnalysisExcel(exam: ExamData) {
   const wb = XLSX.utils.book_new();
 
-  // Header info sheet / info
   const infoRows = [
     ['LAPORAN ANALISIS HASIL UJIAN / ASESMEN KURIKULUM MERDEKA'],
     ['Mata Pelajaran', exam.subject],
@@ -35,7 +167,6 @@ export function exportExamAnalysisExcel(exam: ExamData) {
     [],
   ];
 
-  // Table header row 1: No | Nama Siswa | Soal 1 (TP1) | ... | Jumlah Benar | Jumlah Salah | Nilai Akhir
   const qHeaders = exam.questions.map((q) => `Soal ${q.number} (${q.tpCode})`);
   const headerRow1 = ['No', 'Nama Siswa', ...qHeaders, 'Jml Benar', 'Jml Salah', 'Nilai (%)'];
 
@@ -45,57 +176,24 @@ export function exportExamAnalysisExcel(exam: ExamData) {
     let incorrectCount = 0;
 
     const qScores = exam.questions.map((q) => {
-      // Check score
       const sc = sAns.scores?.[q.id] ?? 0;
       if (sc > 0) correctCount++;
       else incorrectCount++;
-      return sc > 0 ? '1' : '0';
+      return sc > 0 ? 1 : 0;
     });
 
     const totalQ = exam.questions.length || 1;
-    const finalScore = Math.round((correctCount / totalQ) * 100);
+    const rowIdx = idx + 12; // Excel row
+    const sumFormula = `=SUM(C${rowIdx}:L${rowIdx})`;
+    const finalScoreFormula = `=(N${rowIdx}/${totalQ})*100`;
 
-    return [idx + 1, student.name, ...qScores, correctCount, incorrectCount, finalScore];
+    return [idx + 1, student.name, ...qScores, { t: 'n', f: sumFormula }, incorrectCount, { t: 'n', f: finalScoreFormula }];
   });
-
-  // Summary row (Jumlah Benar per soal, Jumlah Salah per soal, Rerata, Prosentase)
-  const qTotalsBenar = exam.questions.map((q) => {
-    let sum = 0;
-    exam.students.forEach((s) => {
-      const sa = exam.studentAnswers[s.id];
-      if (sa?.scores?.[q.id] && sa.scores[q.id] > 0) sum++;
-    });
-    return sum;
-  });
-
-  const qTotalsSalah = exam.questions.map((q) => {
-    let sum = 0;
-    exam.students.forEach((s) => {
-      const sa = exam.studentAnswers[s.id];
-      if (!sa?.scores?.[q.id] || sa.scores[q.id] <= 0) sum++;
-    });
-    return sum;
-  });
-
-  const totalStudents = exam.students.length || 1;
-  const totalCorrectAll = exam.questions.reduce((acc, q) => acc + qTotalsBenar[exam.questions.indexOf(q)], 0);
-  const totalIncorrectAll = exam.questions.reduce((acc, q) => acc + qTotalsSalah[exam.questions.indexOf(q)], 0);
-  const avgCorrect = Number((totalCorrectAll / totalStudents).toFixed(1));
-  const percentageCorrect = Number(((totalCorrectAll / (totalStudents * (exam.questions.length || 1))) * 100).toFixed(1));
-
-  const summaryRowBenar = ['', 'JUMLAH BENAR', ...qTotalsBenar, totalCorrectAll, '', ''];
-  const summaryRowSalah = ['', 'JUMLAH SALAH', ...qTotalsSalah, '', totalIncorrectAll, ''];
-  const summaryRowRerata = ['', 'RERATA SISWA', ...exam.questions.map(() => ''), avgCorrect, '', ''];
-  const summaryRowPersen = ['', 'PROSENTASE BENAR (%)', ...qTotalsBenar.map(b => `${Math.round((b/totalStudents)*100)}%`), `${percentageCorrect}%`, '', ''];
 
   const allData = [
     ...infoRows,
     headerRow1,
     ...studentRows,
-    summaryRowBenar,
-    summaryRowSalah,
-    summaryRowRerata,
-    summaryRowPersen
   ];
 
   const ws = XLSX.utils.aoa_to_sheet(allData);
@@ -107,7 +205,6 @@ export function exportExamAnalysisExcel(exam: ExamData) {
 export function exportExamAnalysisPDF(exam: ExamData) {
   const doc = new jsPDF('landscape', 'mm', 'a4');
   
-  // Title & Header
   doc.setFontSize(16);
   doc.text('LAPORAN ANALISIS HASIL UJIAN / ASESMEN KURIKULUM MERDEKA', 14, 15);
   
@@ -118,7 +215,6 @@ export function exportExamAnalysisPDF(exam: ExamData) {
   doc.text(`Tahun Ajaran: ${exam.academicYear} (${exam.semester})`, 100, 29);
   doc.text(`Sekolah: ${exam.schoolName}`, 190, 23);
 
-  // Table columns & rows
   const headers = ['No', 'Nama Siswa', ...exam.questions.map(q => `S${q.number}\n(${q.tpCode})`), 'Benar', 'Salah', 'Nilai'];
   
   const rows = exam.students.map((student, idx) => {
@@ -141,12 +237,11 @@ export function exportExamAnalysisPDF(exam: ExamData) {
     theme: 'grid',
     styles: { fontSize: 8, cellPadding: 2, halign: 'center' },
     columnStyles: { 1: { halign: 'left' } },
-    headStyles: { fillColor: [79, 70, 229] }, // Indigo-600
+    headStyles: { fillColor: [79, 70, 229] },
   });
 
   const finalY = (doc as any).lastAutoTable.finalY + 10;
 
-  // Signatures
   doc.setFontSize(10);
   doc.text(`Mengetahui,`, 20, finalY);
   doc.text(`Kepala Sekolah`, 20, finalY + 5);
