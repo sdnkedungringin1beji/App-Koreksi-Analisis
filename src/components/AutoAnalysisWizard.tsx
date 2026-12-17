@@ -8,7 +8,7 @@ import {
   Student, StudentAnswer, TeacherIdentityState 
 } from '../types';
 import { downloadStudentTemplate, exportExamAnalysisExcel, exportExamAnalysisPDF, exportExamAnalysisWord } from '../utils/exportUtils';
-import { gradeExamWithAI } from '../utils/aiGrading';
+import { gradeExamWithAI, analyzeExamWithAI } from '../utils/aiGrading';
 import * as XLSX from 'xlsx';
 
 interface AutoAnalysisWizardProps {
@@ -89,6 +89,33 @@ export const AutoAnalysisWizard: React.FC<AutoAnalysisWizardProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isAiGrading, setIsAiGrading] = useState<boolean>(false);
   const [aiAnalysisResult, setAiAnalysisResult] = useState<any>(initialExam?.aiAnalysis || null);
+  const [aiRecommendations, setAiRecommendations] = useState<any>(null);
+  const [loadingAiRecs, setLoadingAiRecs] = useState<boolean>(false);
+
+  React.useEffect(() => {
+    if (step === 7 && !aiRecommendations) {
+      const fetchRecs = async () => {
+        setLoadingAiRecs(true);
+        try {
+          const tempExam: ExamData = {
+            id: 'temp', title: examTitle, subject, className, assessmentType,
+            academicYear: identity.academicYear, semester: identity.semester,
+            date: new Date().toISOString(), teacherName: identity.teacherName,
+            teacherNip: identity.teacherNip, principalName: identity.principalName,
+            principalNip: identity.principalNip, schoolName: identity.schoolName,
+            learningObjectives, questions, students, studentAnswers, mode: 'auto', createdAt: Date.now()
+          };
+          const res = await analyzeExamWithAI(tempExam);
+          setAiRecommendations(res);
+        } catch (e) {
+          console.error(e);
+        } finally {
+          setLoadingAiRecs(false);
+        }
+      };
+      fetchRecs();
+    }
+  }, [step]);
 
   // Handle number of questions change
   const handleNumQuestionsChange = (val: number) => {
@@ -791,6 +818,66 @@ export const AutoAnalysisWizard: React.FC<AutoAnalysisWizardProps> = ({
             <p className="text-sm text-slate-600">
               Dokumen telah dilengkapi dengan identitas Sekolah, Guru Pengampu, Kepala Sekolah, serta blok tanda tangan pengesahan resmi.
             </p>
+          </div>
+
+          {/* AI Assistant Recommendations Panel */}
+          <div className="bg-gradient-to-br from-indigo-900 via-indigo-800 to-violet-900 rounded-2xl p-6 text-white shadow-xl space-y-4 my-6">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-indigo-300" />
+                <h4 className="font-bold text-base">AI Assistant: Rekomendasi Perbaikan Pembelajaran</h4>
+              </div>
+              <button
+                onClick={async () => {
+                  setLoadingAiRecs(true);
+                  const tempExam: ExamData = {
+                    id: 'temp', title: examTitle, subject, className, assessmentType,
+                    academicYear: identity.academicYear, semester: identity.semester,
+                    date: new Date().toISOString(), teacherName: identity.teacherName,
+                    teacherNip: identity.teacherNip, principalName: identity.principalName,
+                    principalNip: identity.principalNip, schoolName: identity.schoolName,
+                    learningObjectives, questions, students, studentAnswers, mode: 'auto', createdAt: Date.now()
+                  };
+                  const res = await analyzeExamWithAI(tempExam);
+                  setAiRecommendations(res);
+                  setLoadingAiRecs(false);
+                }}
+                disabled={loadingAiRecs}
+                className="px-3 py-1.5 bg-white/10 hover:bg-white/25 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors border border-white/20"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${loadingAiRecs ? 'animate-spin' : ''}`} />
+                <span>Analisis Ulang</span>
+              </button>
+            </div>
+
+            {loadingAiRecs ? (
+              <div className="py-6 text-center text-indigo-200 text-xs animate-pulse">
+                AI sedang merumuskan rekomendasi perbaikan pembelajaran...
+              </div>
+            ) : aiRecommendations ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div className="bg-white/10 p-4 rounded-xl border border-white/10 space-y-1.5">
+                  <div className="font-bold text-indigo-300 uppercase">Penguasaan Kelas</div>
+                  <p className="text-indigo-100 leading-relaxed">{aiRecommendations.classMasterySummary}</p>
+                </div>
+                <div className="bg-white/10 p-4 rounded-xl border border-white/10 space-y-1.5">
+                  <div className="font-bold text-amber-300 uppercase">Tindak Lanjut Remedial</div>
+                  <ul className="list-disc list-inside space-y-1 text-indigo-100">
+                    {(aiRecommendations.remedialRecommendations || []).map((r: string, idx: number) => (
+                      <li key={idx}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="bg-white/10 p-4 rounded-xl border border-white/10 space-y-1.5">
+                  <div className="font-bold text-emerald-300 uppercase">Pengayaan & Tips Guru</div>
+                  <ul className="list-disc list-inside space-y-1 text-indigo-100">
+                    {(aiRecommendations.enrichmentRecommendations || []).map((r: string, idx: number) => (
+                      <li key={idx}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-3xl mx-auto pt-4">

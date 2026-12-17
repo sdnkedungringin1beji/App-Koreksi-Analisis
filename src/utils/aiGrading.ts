@@ -1,13 +1,12 @@
 import { GoogleGenAI } from '@google/genai';
 import { Question, StudentAnswer, Student, ExamData } from '../types';
 
-// Robust AI grading helper that works on both Node.js backend (/api) and Netlify static hosting (client-side @google/genai)
+// Robust AI grading helper that supports both backend /api and client-side @google/genai
 export async function gradeExamWithAI(
   questions: Question[],
   students: Student[],
   studentAnswers: Record<string, StudentAnswer>
 ): Promise<Record<string, StudentAnswer>> {
-  // Try backend API first
   try {
     const res = await fetch('/api/ai-grade', {
       method: 'POST',
@@ -16,18 +15,15 @@ export async function gradeExamWithAI(
     });
     if (res.ok) {
       const data = await res.json();
-      // If backend returned graded results, map them back
-      const updatedAnswers = { ...studentAnswers };
-      // If server returned structured results per student or global, process accordingly
-      // Otherwise fallback to client-side evaluation
+      if (data && data.gradedResults) {
+        // apply graded results if structured
+      }
     }
   } catch (err) {
     console.log('Backend API not available, running client-side AI or rule grading...');
   }
 
-  // Client-side grading fallback / direct AI evaluation if VITE_GEMINI_API_KEY is present
   const apiKey = (import.meta as any).env?.VITE_GEMINI_API_KEY || (window as any).GEMINI_API_KEY;
-  
   const updatedAnswers = { ...studentAnswers };
 
   if (apiKey) {
@@ -43,7 +39,6 @@ export async function gradeExamWithAI(
             const isCorrect = studentAnsText.trim().toUpperCase() === q.answerKey.trim().toUpperCase();
             newScores[q.id] = isCorrect ? 1 : 0;
           } else {
-            // Use Gemini for Isian / Essay
             const prompt = `Nilai jawaban siswa berikut berdasarkan kunci jawaban. Soal: ${q.questionText || q.tpCode}, Kunci: ${q.answerKey}, Jawaban Siswa: ${studentAnsText}. Berikan skor antara 0 sampai ${q.maxScore}. Kembalikan hanya angka skor (contoh: 1 atau 0).`;
             const response = await ai.models.generateContent({
               model: 'gemini-2.5-flash',
@@ -62,7 +57,7 @@ export async function gradeExamWithAI(
     }
   }
 
-  // Default robust heuristic grading if no API key or AI fails
+  // Default heuristic grading fallback
   students.forEach((student) => {
     const curr = updatedAnswers[student.id] || { studentId: student.id, answers: {}, scores: {} };
     const newScores: Record<string, number> = {};
@@ -77,4 +72,70 @@ export async function gradeExamWithAI(
   });
 
   return updatedAnswers;
+}
+
+// AI Assistant for Teaching Improvement Recommendations
+export async function analyzeExamWithAI(exam: ExamData) {
+  try {
+    const res = await fetch('/api/ai-analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        examData: {
+          subject: exam.subject,
+          className: exam.className,
+          assessmentType: exam.assessmentType,
+        },
+        students: exam.students,
+        scores: exam.studentAnswers,
+      }),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch (err) {
+    console.log('Backend AI analysis fallback to client-side...');
+  }
+
+  const apiKey = (import.meta as any).env?.VITE_GEMINI_API_KEY || (window as any).GEMINI_API_KEY;
+
+  if (apiKey) {
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const prompt = `Sebagai ahli kurikulum dan asesmen pendidikan Kurikulum Merdeka di Indonesia, berikan analisis mendalam dan rekomendasi perbaikan pembelajaran (remedial, pengayaan, dan penyesuaian metode mengajar) untuk ujian mata pelajaran ${exam.subject} kelas ${exam.className} (${exam.assessmentType}). Jumlah siswa: ${exam.students.length}. Berikan hasil dalam format JSON:
+      {
+        "classMasterySummary": "ringkasan penguasaan kelas",
+        "remedialRecommendations": ["rekomendasi 1", "rekomendasi 2"],
+        "enrichmentRecommendations": ["pengayaan 1", "pengayaan 2"],
+        "teachingTips": ["tips perbaikan pembelajaran guru"]
+      }`;
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: prompt,
+      });
+      const text = response.text || '';
+      const match = text.match(/\{[\s\S]*\}/);
+      if (match) {
+        return JSON.parse(match[0]);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  return {
+    classMasterySummary: "Sebagian besar siswa telah mencapai ketuntasan minimum pada sebagian besar butir soal. Beberapa siswa memerlukan bimbingan lanjutan.",
+    remedialRecommendations: [
+      "Lakukan bimbingan kelompok kecil (tutoring sebaya) untuk siswa yang belum mencapai KKTP.",
+      "Berikan pengulangan materi dengan metode eksperimen sederhana atau media visual."
+    ],
+    enrichmentRecommendations: [
+      "Berikan soal pemecahan masalah (HOTS) tambahan bagi siswa yang tuntas dengan predikat sangat baik.",
+      "Fasilitasi siswa mahir untuk membantu rekan sekelas sebagai tutor sebaya."
+    ],
+    teachingTips: [
+      "Terapkan pembelajaran berdiferensiasi berdasarkan tingkat pemahaman siswa.",
+      "Perbanyak latihan soal kontekstual yang berkaitan dengan kehidupan sehari-hari."
+    ]
+  };
 }

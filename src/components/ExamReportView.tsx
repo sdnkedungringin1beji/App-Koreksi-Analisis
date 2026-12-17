@@ -1,7 +1,8 @@
-import React from 'react';
-import { ArrowLeft, FileSpreadsheet, FileText, Award, BarChart3, School, UserCheck, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ArrowLeft, FileSpreadsheet, FileText, Award, BarChart3, School, UserCheck, CheckCircle2, Sparkles, Lightbulb, AlertCircle } from 'lucide-react';
 import { ExamData } from '../types';
 import { exportExamAnalysisExcel, exportExamAnalysisPDF, exportExamAnalysisWord } from '../utils/exportUtils';
+import { analyzeExamWithAI } from '../utils/aiGrading';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 
 interface ExamReportViewProps {
@@ -12,6 +13,27 @@ interface ExamReportViewProps {
 export const ExamReportView: React.FC<ExamReportViewProps> = ({ exam, onBack }) => {
   const students = exam.students || [];
   const questions = exam.questions || [];
+
+  const [aiAnalysis, setAiAnalysis] = useState<any>(exam.aiAnalysis || null);
+  const [loadingAi, setLoadingAi] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!aiAnalysis) {
+      handleRunAiAnalysis();
+    }
+  }, []);
+
+  const handleRunAiAnalysis = async () => {
+    setLoadingAi(true);
+    try {
+      const result = await analyzeExamWithAI(exam);
+      setAiAnalysis(result);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingAi(false);
+    }
+  };
 
   // Calculate individual student scores for chart
   const studentScoreData = students.map((s) => {
@@ -87,6 +109,78 @@ export const ExamReportView: React.FC<ExamReportViewProps> = ({ exam, onBack }) 
           <div className="font-bold text-slate-900 text-base">{exam.principalName || 'Belum diatur'}</div>
           <div className="text-xs text-slate-500 font-mono">NIP. {exam.principalNip || '-'}</div>
         </div>
+      </div>
+
+      {/* AI Assistant: Rekomendasi Perbaikan Pembelajaran */}
+      <div className="bg-gradient-to-br from-indigo-900 via-indigo-800 to-violet-900 rounded-2xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden space-y-6">
+        <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-violet-500/20 via-transparent to-transparent pointer-events-none" />
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 relative z-10 border-b border-white/10 pb-4">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur-md flex items-center justify-center text-white border border-white/20">
+              <Sparkles className="w-5 h-5 text-indigo-300" />
+            </div>
+            <div>
+              <h3 className="font-bold text-lg text-white flex items-center gap-2">
+                <span>AI Assistant: Rekomendasi Perbaikan Pembelajaran</span>
+                <span className="text-[10px] px-2 py-0.5 bg-indigo-500/50 text-indigo-200 rounded-full font-medium">Kurikulum Merdeka</span>
+              </h3>
+              <p className="text-xs text-indigo-200">Analisis otomatis hasil ujian & strategi tindak lanjut guru</p>
+            </div>
+          </div>
+          <button
+            onClick={handleRunAiAnalysis}
+            disabled={loadingAi}
+            className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold border border-white/20 transition-all flex items-center gap-2 backdrop-blur-md disabled:opacity-50"
+          >
+            <Sparkles className={`w-4 h-4 text-indigo-300 ${loadingAi ? 'animate-spin' : ''}`} />
+            <span>{loadingAi ? 'Menganalisis...' : 'Perbarui Analisis AI'}</span>
+          </button>
+        </div>
+
+        {loadingAi ? (
+          <div className="py-8 text-center text-indigo-200 text-sm animate-pulse">
+            AI sedang menganalisis data hasil ujian siswa dan merumuskan rekomendasi pedagogis...
+          </div>
+        ) : aiAnalysis ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 relative z-10">
+            {/* Summary */}
+            <div className="bg-white/10 backdrop-blur-md rounded-xl p-5 border border-white/10 space-y-2">
+              <div className="flex items-center gap-2 text-indigo-300 text-xs font-bold uppercase tracking-wider">
+                <BarChart3 className="w-4 h-4" />
+                <span>Ringkasan Penguasaan Kelas</span>
+              </div>
+              <p className="text-sm text-indigo-100 leading-relaxed">
+                {aiAnalysis.classMasterySummary || 'Sebagian besar siswa telah menguasai kompetensi dasar dengan baik.'}
+              </p>
+            </div>
+
+            {/* Remedial */}
+            <div className="bg-white/10 backdrop-blur-md rounded-xl p-5 border border-white/10 space-y-2">
+              <div className="flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-wider">
+                <AlertCircle className="w-4 h-4" />
+                <span>Rekomendasi Remedial</span>
+              </div>
+              <ul className="space-y-1.5 text-xs text-indigo-100 list-disc list-inside">
+                {(aiAnalysis.remedialRecommendations || []).map((rec: string, i: number) => (
+                  <li key={i} className="leading-relaxed">{rec}</li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Enrichment & Tips */}
+            <div className="bg-white/10 backdrop-blur-md rounded-xl p-5 border border-white/10 space-y-2">
+              <div className="flex items-center gap-2 text-emerald-300 text-xs font-bold uppercase tracking-wider">
+                <Lightbulb className="w-4 h-4" />
+                <span>Pengayaan & Tips Guru</span>
+              </div>
+              <ul className="space-y-1.5 text-xs text-indigo-100 list-disc list-inside">
+                {(aiAnalysis.enrichmentRecommendations || []).map((rec: string, i: number) => (
+                  <li key={i} className="leading-relaxed">{rec}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* Student Ability Chart */}
